@@ -3,7 +3,7 @@
 A zero-dependency, responsive web application built for 10m air pistol shooters to log matches, analyze shot groups, and track training progress.
 
 ## Live Demo
-🔗 [Launch Precision10](https://jarnailsingh96.github.io/precision10/)
+🔗 [Launch Precision10](https://jarnailsingh96.github.io/Precision10/)
 
 ## Features
 - **ISSF Match & Finals Modes:** Supports 60-shot Qualification matches (integer scoring `10X`–`0` with a 75-minute countdown timer) and 10/24-shot Finals drills (decimal scoring `10.0`–`10.9`).
