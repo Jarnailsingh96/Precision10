@@ -121,9 +121,12 @@
           <h2 class="section-title">Shot Entry</h2>
           <div class="pad-card__header-right">
             <div class="pad-status" id="padStatus">Series 1 · Shot 1</div>
-            <div class="segmented segmented--sm" id="entryToggle">
-              <button class="seg-btn active" data-entry="pad">⌨ Keypad</button>
-              <button class="seg-btn" data-entry="target">🎯 Target</button>
+            <div class="pad-card__header-controls">
+              <div class="segmented segmented--sm" id="entryToggle">
+                <button class="seg-btn active" data-entry="pad">⌨ Keypad</button>
+                <button class="seg-btn" data-entry="target">🎯 Target</button>
+              </div>
+              <button class="btn btn--outline btn--sm" id="scanTargetBtn">📷 Scan Target</button>
             </div>
           </div>
         </div>
@@ -273,6 +276,68 @@
 
   <!-- Toast -->
   <div class="toast" id="toast"></div>
+
+  <!-- ═══════════════════════════════════════════
+       SCAN TARGET MODAL
+  ═══════════════════════════════════════════ -->
+  <div class="modal-overlay hidden" id="scanModal" role="dialog" aria-modal="true" aria-labelledby="scanModalTitle">
+    <div class="scan-modal glass-card">
+
+      <!-- Header -->
+      <div class="scan-modal__header">
+        <h2 class="scan-modal__title" id="scanModalTitle">📷 Scan Target Card</h2>
+        <button class="scan-modal__close" id="scanModalClose" aria-label="Close scanner">✕</button>
+      </div>
+
+      <!-- Step 1: Viewfinder -->
+      <div class="scan-step" id="scanStepView">
+        <p class="scan-hint">Align the 170 mm card inside the square, aiming-ring inside the circle.</p>
+
+        <!-- Camera viewfinder -->
+        <div class="scan-viewfinder-wrap" id="scanViewfinderWrap">
+          <video class="scan-video" id="scanVideo" autoplay playsinline muted></video>
+          <!-- Alignment overlay: square card frame + aiming-ring circle -->
+          <svg class="scan-overlay" id="scanOverlay" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <!-- Card frame: 170 mm square scaled to 80% of view -->
+            <rect class="scan-frame-rect" x="10" y="10" width="80" height="80" rx="1"/>
+            <!-- Aiming-ring circle: 59.5/170 × 80% = ~28% of view radius from centre -->
+            <circle class="scan-frame-ring" cx="50" cy="50" r="28"/>
+            <!-- Crosshair -->
+            <line class="scan-frame-cross" x1="50" y1="23" x2="50" y2="37"/>
+            <line class="scan-frame-cross" x1="50" y1="63" x2="50" y2="77"/>
+            <line class="scan-frame-cross" x1="23" y1="50" x2="37" y2="50"/>
+            <line class="scan-frame-cross" x1="63" y1="50" x2="77" y2="50"/>
+          </svg>
+          <!-- Camera error state -->
+          <div class="scan-no-camera hidden" id="scanNoCamera">
+            <span style="font-size:2.5rem">📷</span>
+            <p>Camera unavailable</p>
+          </div>
+        </div>
+
+        <div class="scan-view-actions">
+          <button class="btn btn--outline btn--sm" id="scanFlipBtn" title="Flip camera">🔄 Flip Camera</button>
+          <label class="btn btn--outline btn--sm" for="scanUploadInput">🖼 Upload Photo</label>
+          <input type="file" id="scanUploadInput" accept="image/*" class="hidden" />
+          <button class="btn btn--primary" id="scanCaptureBtn">📸 Capture &amp; Analyse</button>
+        </div>
+      </div>
+
+      <!-- Step 2: Verification canvas -->
+      <div class="scan-step hidden" id="scanStepVerify">
+        <p class="scan-hint" id="scanVerifyHint">Tap a marker to remove it · Tap bare card to add a missed hole</p>
+        <div class="scan-verify-wrap">
+          <canvas class="scan-verify-canvas" id="scanVerifyCanvas"></canvas>
+        </div>
+        <div class="scan-shots-list" id="scanShotsList"></div>
+        <div class="scan-verify-actions">
+          <button class="btn btn--outline" id="scanRetakeBtn">↩ Retake</button>
+          <button class="btn btn--primary" id="scanAddShotsBtn">➕ Add <span id="scanAddCount">0</span> Shots</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
 
   <script src="app.js"></script>
 </body>

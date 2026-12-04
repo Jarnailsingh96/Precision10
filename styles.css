@@ -1086,3 +1086,217 @@ h1,h2,h3 { font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
   #targetCanvas { width: 240px; height: 240px; }  /* was 260 */
   .target-info { font-size: 0.7rem; }
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   NEW FEATURES — v3
+   Scan Target modal
+═══════════════════════════════════════════════════════════════ */
+
+/* ── PAD HEADER CONTROLS ROW ─────────────────────────────────── */
+.pad-card__header-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* ── SCAN MODAL SHELL ─────────────────────────────────────────── */
+.scan-modal {
+  width: min(96vw, 560px);
+  max-height: 92vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.25rem;
+  border-radius: var(--radius-lg);
+  /* override glass-card animation origin */
+  animation: slideUp 0.4s var(--spring);
+}
+.scan-modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.scan-modal__title {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--text-1);
+  letter-spacing: -0.01em;
+}
+.scan-modal__close {
+  flex-shrink: 0;
+  /* Explicit high-contrast red circle — visible in both light and dark modes */
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 1.1rem;
+  font-weight: 700;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 20;
+  transition: background 0.15s, transform 0.1s;
+  font-family: inherit;
+}
+.scan-modal__close:hover  { background: #dc2626; }
+.scan-modal__close:active { transform: scale(0.93); }
+
+/* ── SCAN STEPS ──────────────────────────────────────────────── */
+.scan-step {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+.scan-hint {
+  font-size: 0.82rem;
+  color: var(--text-2);
+  line-height: 1.5;
+  text-align: center;
+}
+
+/* ── VIEWFINDER ──────────────────────────────────────────────── */
+.scan-viewfinder-wrap {
+  position: relative;
+  width: 100%;
+  /* 1:1 aspect ratio */
+  aspect-ratio: 1 / 1;
+  background: #000;
+  border-radius: var(--radius);
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.scan-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* SVG alignment overlay sits on top of video */
+.scan-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.scan-frame-rect {
+  fill: none;
+  stroke: rgba(108,99,255,0.9);
+  stroke-width: 0.6;
+  stroke-dasharray: 4 2;
+  vector-effect: non-scaling-stroke;
+  paint-order: stroke;
+  filter: drop-shadow(0 0 3px rgba(108,99,255,0.6));
+}
+.scan-frame-ring {
+  fill: none;
+  stroke: rgba(255,220,80,0.85);
+  stroke-width: 0.5;
+  stroke-dasharray: 3 2;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 0 2px rgba(255,200,60,0.5));
+}
+.scan-frame-cross {
+  stroke: rgba(255,255,255,0.4);
+  stroke-width: 0.35;
+  vector-effect: non-scaling-stroke;
+}
+
+/* No-camera placeholder */
+.scan-no-camera {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  color: var(--text-3);
+  font-size: 0.85rem;
+  background: var(--bg-2);
+}
+
+/* ── VIEW ACTIONS ─────────────────────────────────────────────── */
+.scan-view-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+}
+
+/* ── VERIFY CANVAS ────────────────────────────────────────────── */
+.scan-verify-wrap {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: var(--radius);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  cursor: crosshair;
+}
+.scan-verify-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ── DETECTED SHOTS LIST ──────────────────────────────────────── */
+.scan-shots-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  max-height: 80px;
+  overflow-y: auto;
+}
+.scan-shot-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+  border-radius: 100px;
+  padding: 0.2rem 0.6rem;
+  font-size: 0.75rem;
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 700;
+  color: var(--text-1);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.scan-shot-chip:hover,
+.scan-shot-chip.removed { 
+  background: var(--red-bg);
+  border-color: var(--red);
+  color: var(--red);
+  text-decoration: line-through;
+}
+
+/* ── VERIFY ACTIONS ───────────────────────────────────────────── */
+.scan-verify-actions {
+  display: flex;
+  gap: 0.75rem;
+  justify-content: space-between;
+}
+/* High-contrast retake button — explicit slate so it reads in both themes */
+#scanRetakeBtn {
+  background: #334155;
+  color: #ffffff;
+  border-color: #475569;
+}
+#scanRetakeBtn:hover { background: #475569; }
+
+/* ── RESPONSIVE ───────────────────────────────────────────────── */
+@media (max-width: 540px) {
+  .scan-modal { padding: 1rem; gap: 0.75rem; }
+  .scan-view-actions { gap: 0.4rem; }
+  .scan-view-actions .btn { font-size: 0.78rem; padding: 0.4rem 0.75rem; }
+}

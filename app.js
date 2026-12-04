@@ -349,10 +349,22 @@ function mmToPx(mm, canvasSize) {
 function drawTarget() {
   const canvas = dom.targetCanvas;
   if (!canvas) return;
-  const size = canvas.width;   // always square; CSS scales it
+
+  // ── Retina / HiDPI scaling ──────────────────────────────────
+  const dpr     = Math.max(window.devicePixelRatio || 1, 2);
+  const cssSize = canvas.offsetWidth || 420;   // CSS display size (px)
+  if (canvas.width !== cssSize * dpr || canvas.height !== cssSize * dpr) {
+    canvas.width  = cssSize * dpr;
+    canvas.height = cssSize * dpr;
+  }
+  const size = cssSize;   // logical coordinate space stays in CSS px
   const cx = size / 2;
   const cy = size / 2;
+
   const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);   // scale all drawing by DPR
+  ctx.imageSmoothingEnabled  = true;
+  ctx.imageSmoothingQuality  = 'high';
   ctx.clearRect(0, 0, size, size);
 
   const toR = mm => mmToPx(mm, size);
@@ -1290,7 +1302,610 @@ function bindEvents() {
     if (!$('section-history').classList.contains('hidden')) renderTrendChart();
     drawTarget();
   }, { passive: true });
+
+  /* Scanner */
+  bindScanEvents();
 }
 
 /* ── START ──────────────────────────────────────────────────── */
 document.addEventListener('DOMContentLoaded', init);
+
+/* ═══════════════════════════════════════════════════════════════
+   SCAN TARGET — v3
+   Client-side camera capture, pellet-hole CV, ISSF decimal
+   scoring, interactive verification, series injection.
+═══════════════════════════════════════════════════════════════ */
+
+/* ── Scanner state (isolated from main match state) ─────────── */
+const scan = {
+  stream:      null,       // MediaStream
+  facingMode:  'environment',
+  detections:  [],         // [{ x, y, score, isInner10, removed }]  x,y in 0-1 fractions on 510px canvas
+  imgBitmap:   null,       // captured ImageBitmap (510×510 normalised)
+};
+
+/* ── ISSF ring boundaries for decimal scoring (mm from centre)
+   Identical to TARGET constants but duplicated for clarity.
+   We use outward-gauge: effective radius = centre-to-hole-centre - pelletRadius.  */
+const SCAN_RINGS = {
+  pelletR: 2.25,
+  cardMM:  170,
+  // ringBoundaries[i] = outer radius in mm for score i (index 0..11)
+  // index 11 = 10X inner boundary
+  radii: [85, 77.75, 69.75, 61.75, 53.75, 45.75, 37.75, 29.75, 21.75, 13.75, 5.75, 2.5],
+};
+
+/* ── Decimal score from (dx,dy) in mm from card centre ──────── */
+function scanDecimalScore(dxMM, dyMM) {
+  const r    = Math.sqrt(dxMM * dxMM + dyMM * dyMM);
+  const edge = Math.max(0, r - SCAN_RINGS.pelletR);  // inner edge of pellet
+
+  if (edge <= SCAN_RINGS.radii[11]) return { score: 10.9, isInner10: true };
+
+  for (let ring = 10; ring >= 1; ring--) {
+    const outer = SCAN_RINGS.radii[ring];
+    const inner = SCAN_RINGS.radii[ring + 1] ?? 0;
+    if (edge <= outer) {
+      const frac = 1 - (edge - inner) / (outer - inner);
+      const dec  = Math.round(frac * 9) / 10;
+      return { score: Math.min(10.9, +(ring - 1 + dec).toFixed(1)), isInner10: false };
+    }
+  }
+  return { score: 0.0, isInner10: false };
+}
+
+/* ── Open / close modal ──────────────────────────────────────── */
+function openScanModal() {
+  $('scanModal').classList.remove('hidden');
+  scanShowStep('view');
+  startCamera();
+}
+
+function closeScanModal() {
+  stopCamera();
+  $('scanModal').classList.add('hidden');
+  scan.detections = [];
+  scan.imgBitmap  = null;
+}
+
+function scanShowStep(step) {
+  $('scanStepView').classList.toggle('hidden', step !== 'view');
+  $('scanStepVerify').classList.toggle('hidden', step !== 'verify');
+}
+
+/* ── Camera lifecycle ────────────────────────────────────────── */
+async function startCamera() {
+  stopCamera();
+  const video     = $('scanVideo');
+  const noCamera  = $('scanNoCamera');
+  noCamera.classList.add('hidden');
+  video.classList.remove('hidden');
+
+  const constraints = {
+    video: {
+      facingMode: scan.facingMode,
+      width:  { ideal: 1280 },
+      height: { ideal: 1280 },
+    },
+    audio: false,
+  };
+
+  try {
+    scan.stream = await navigator.mediaDevices.getUserMedia(constraints);
+    video.srcObject = scan.stream;
+  } catch (err) {
+    video.classList.add('hidden');
+    noCamera.classList.remove('hidden');
+    // show upload as primary path
+    showToast('Camera unavailable — upload a photo instead');
+  }
+}
+
+function stopCamera() {
+  if (scan.stream) {
+    scan.stream.getTracks().forEach(t => t.stop());
+    scan.stream = null;
+  }
+  const video = $('scanVideo');
+  if (video) video.srcObject = null;
+}
+
+function flipCamera() {
+  scan.facingMode = scan.facingMode === 'environment' ? 'user' : 'environment';
+  startCamera();
+}
+
+/* ── Capture frame from live video ──────────────────────────── */
+async function captureFrame() {
+  const video = $('scanVideo');
+  if (!video.srcObject && !video.videoWidth) return null;
+
+  // Crop the centre square (the alignment frame = 80% of the view covers the card).
+  // We normalise the full frame to 510×510 for analysis.
+  const vw = video.videoWidth  || 640;
+  const vh = video.videoHeight || 640;
+  const side = Math.min(vw, vh);
+  const ox   = (vw - side) / 2;
+  const oy   = (vh - side) / 2;
+
+  const tmp = document.createElement('canvas');
+  tmp.width = tmp.height = 510;
+  const tctx = tmp.getContext('2d');
+  tctx.drawImage(video, ox, oy, side, side, 0, 0, 510, 510);
+  return tmp;
+}
+
+/* ── Load an uploaded image into a 510×510 canvas ───────────── */
+function loadUploadedImage(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const side = Math.min(img.width, img.height);
+      const ox   = (img.width  - side) / 2;
+      const oy   = (img.height - side) / 2;
+      const tmp  = document.createElement('canvas');
+      tmp.width  = tmp.height = 510;
+      const tctx = tmp.getContext('2d');
+      tctx.drawImage(img, ox, oy, side, side, 0, 0, 510, 510);
+      URL.revokeObjectURL(img.src);
+      resolve(tmp);
+    };
+    img.onerror = reject;
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   COMPUTER VISION PIPELINE
+   Input:  510×510 canvas, 3px ≡ 1mm
+   Output: scan.detections[]
+
+   The 510px canvas represents the full 170mm card.
+   The alignment-frame SVG guides the user to fill the frame with
+   the card, so pixel 0 ≡ left card edge, pixel 510 ≡ right edge.
+
+   Scoring zones (px from centre at pixel 255,255):
+     card half = 255px; pellet radius = 2.25×3 = 6.75px ≈ 7px
+     ring radii in px = SCAN_RINGS.radii[i] × 3
+
+   Detection strategy:
+     Backlit holes (rings 7-10, black zone) → bright blobs
+     Holes in white outer rings → dark blobs
+   We run BOTH passes then merge, keeping blobs whose radius is
+   within [3px, 14px] (1mm–4.7mm; pellet diam ≈ 13.5px).
+═══════════════════════════════════════════════════════════════ */
+const PX_PER_MM = 3;
+
+function analyseCanvas(srcCanvas) {
+  const W = 510, H = 510;
+  const ctx  = srcCanvas.getContext('2d');
+  const imgD = ctx.getImageData(0, 0, W, H);
+  const data = imgD.data;
+
+  /* ── 1. Grayscale luminance map ──────────────────────────── */
+  const luma = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) {
+    const p = i * 4;
+    luma[i] = (data[p] * 77 + data[p+1] * 150 + data[p+2] * 29) >> 8;
+  }
+
+  /* ── 1b. Card validation — require black bullseye + cream outer ─
+     Measure average luminance in two zones:
+       inner  = aiming circle (r < 0.32 × half)   → must be dark  < 100
+       outer  = cream card strip  (0.42–0.85 × half) → must be bright > 140
+     Contrast (outer − inner) must exceed 55.
+     If the check fails, return 0 detections with an explanatory flag. */
+  {
+    const half     = W / 2;      // 255
+    const innerRsq = (0.32 * half) ** 2;
+    const outerRlo = (0.42 * half) ** 2;
+    const outerRhi = (0.85 * half) ** 2;
+    let sumInner = 0, cntInner = 0, sumOuter = 0, cntOuter = 0;
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const dx = x - half, dy = y - half;
+        const r2 = dx * dx + dy * dy;
+        const l  = luma[y * W + x];
+        if (r2 < innerRsq) { sumInner += l; cntInner++; }
+        else if (r2 > outerRlo && r2 < outerRhi) { sumOuter += l; cntOuter++; }
+      }
+    }
+    const avgInner = cntInner ? sumInner / cntInner : 128;
+    const avgOuter = cntOuter ? sumOuter / cntOuter : 128;
+    if (avgInner >= 100 || avgOuter <= 140 || (avgOuter - avgInner) <= 55) {
+      // Not a target card — signal caller via special return value
+      return { notATarget: true, detections: [] };
+    }
+  }
+
+  /* ── 2. Auto-threshold (Otsu simplified) ─────────────────── */
+  const hist = new Int32Array(256);
+  for (let i = 0; i < luma.length; i++) hist[luma[i]]++;
+  const total = luma.length;
+  let sumB = 0, wB = 0, sum = 0;
+  for (let t = 0; t < 256; t++) sum += t * hist[t];
+  let maxVar = 0, threshold = 128;
+  for (let t = 0; t < 256; t++) {
+    wB += hist[t]; if (!wB) continue;
+    const wF = total - wB; if (!wF) break;
+    sumB += t * hist[t];
+    const mB = sumB / wB;
+    const mF = (sum - sumB) / wF;
+    const v  = wB * wF * (mB - mF) * (mB - mF);
+    if (v > maxVar) { maxVar = v; threshold = t; }
+  }
+
+  /* ── 3. Restrict analysis region ─────────────────────────── */
+  /* Only analyse the aiming circle region (rings 1-10) plus a margin,
+     avoiding the alignment-frame SVG artefacts near the card border. */
+  const cx = 255, cy = 255;
+  const analysisRadiusPx = Math.round(SCAN_RINGS.radii[1] * PX_PER_MM);  // ring-1 outer = card edge
+
+  /* ── 4a. Bright-blob mask (backlit holes in black zone) ───── */
+  const brightMask = new Uint8Array(W * H);
+  const brightT    = Math.min(threshold + 40, 230);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const dx = x - cx, dy = y - cy;
+      if (dx*dx + dy*dy > analysisRadiusPx * analysisRadiusPx) continue;
+      if (luma[y * W + x] > brightT) brightMask[y * W + x] = 1;
+    }
+  }
+
+  /* ── 4b. Dark-blob mask (holes in white outer rings) ─────── */
+  const darkMask = new Uint8Array(W * H);
+  const darkT    = Math.max(threshold - 40, 30);
+  /* Only look in white-ring region (outside ring-7 = aiming circle) */
+  const aimingRingPx = Math.round(SCAN_RINGS.radii[7] * PX_PER_MM);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const dx = x - cx, dy = y - cy;
+      const r2 = dx*dx + dy*dy;
+      if (r2 <= aimingRingPx * aimingRingPx) continue;    // inside black zone — handled by bright
+      if (r2 >  analysisRadiusPx * analysisRadiusPx) continue;
+      if (luma[y * W + x] < darkT) darkMask[y * W + x] = 1;
+    }
+  }
+
+  /* ── 5. Connected components (simple flood-fill) ─────────── */
+  function findBlobs(mask) {
+    const visited = new Uint8Array(W * H);
+    const blobs   = [];
+    const minR = 3, maxR = 14;  // px; pellet diam = 13.5px ≈ 4.5mm
+    const minPx = Math.PI * minR * minR;
+    const maxPx = Math.PI * maxR * maxR * 1.5;  // some tolerance
+
+    for (let start = 0; start < W * H; start++) {
+      if (!mask[start] || visited[start]) continue;
+      // BFS
+      const queue = [start];
+      visited[start] = 1;
+      const pixels = [];
+      let head = 0;
+      while (head < queue.length) {
+        const idx = queue[head++];
+        pixels.push(idx);
+        const x = idx % W, y = (idx / W) | 0;
+        const neighbours = [
+          y > 0     ? idx - W : -1,
+          y < H - 1 ? idx + W : -1,
+          x > 0     ? idx - 1 : -1,
+          x < W - 1 ? idx + 1 : -1,
+        ];
+        for (const n of neighbours) {
+          if (n >= 0 && mask[n] && !visited[n]) {
+            visited[n] = 1;
+            queue.push(n);
+          }
+        }
+      }
+      if (pixels.length < minPx || pixels.length > maxPx) continue;
+      // Centroid
+      let sx = 0, sy = 0;
+      for (const idx of pixels) { sx += idx % W; sy += (idx / W) | 0; }
+      blobs.push({ bx: sx / pixels.length, by: sy / pixels.length, size: pixels.length });
+    }
+    return blobs;
+  }
+
+  const brightBlobs = findBlobs(brightMask);
+  const darkBlobs   = findBlobs(darkMask);
+
+  /* ── 6. Merge & deduplicate (min distance 10px ≈ 3.3mm) ──── */
+  const allBlobs = [...brightBlobs, ...darkBlobs];
+  const merged   = [];
+  const used     = new Set();
+  for (let i = 0; i < allBlobs.length; i++) {
+    if (used.has(i)) continue;
+    used.add(i);
+    let bx = allBlobs[i].bx, by = allBlobs[i].by, n = 1;
+    for (let j = i + 1; j < allBlobs.length; j++) {
+      if (used.has(j)) continue;
+      const ddx = allBlobs[j].bx - bx, ddy = allBlobs[j].by - by;
+      if (ddx*ddx + ddy*ddy < 10*10) {
+        bx = (bx * n + allBlobs[j].bx) / (n + 1);
+        by = (by * n + allBlobs[j].by) / (n + 1);
+        n++;
+        used.add(j);
+      }
+    }
+    merged.push({ bx, by });
+  }
+
+  /* ── 7. Score each blob ──────────────────────────────────── */
+  const detections = [];
+  for (const { bx, by } of merged) {
+    const dxMM = (bx - cx) / PX_PER_MM;
+    const dyMM = (by - cy) / PX_PER_MM;
+    const { score, isInner10 } = scanDecimalScore(dxMM, dyMM);
+    // Discard anything off the card or scored 0
+    if (score <= 0) continue;
+    detections.push({
+      x:         bx / W,  // 0-1 fraction
+      y:         by / H,
+      score,
+      isInner10,
+      removed:   false,
+    });
+  }
+
+  // Sort highest-score first
+  detections.sort((a, b) => b.score - a.score);
+  return detections;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   VERIFICATION CANVAS
+   Draws the captured image + numbered shot markers.
+   User can tap to toggle removal or add new holes.
+═══════════════════════════════════════════════════════════════ */
+function renderVerifyCanvas() {
+  const vc  = $('scanVerifyCanvas');
+  if (!vc || !scan.imgBitmap) return;
+
+  // ── Retina / HiDPI scaling ──────────────────────────────────
+  const dpr     = Math.max(window.devicePixelRatio || 1, 2);
+  const cssSize = vc.offsetWidth || 510;
+  vc.width  = cssSize * dpr;
+  vc.height = cssSize * dpr;
+  const SIZE = cssSize;   // logical coordinate space
+
+  const ctx = vc.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  // Draw captured image (imgBitmap is a 510×510 canvas — scale to cssSize)
+  ctx.drawImage(scan.imgBitmap, 0, 0, SIZE, SIZE);
+
+  // Dim overlay so markers stand out
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.fillRect(0, 0, SIZE, SIZE);
+
+  // Draw ring guide overlays (subtle)
+  ctx.save();
+  const guideCx = SIZE / 2, guideCy = SIZE / 2;
+  [7, 10].forEach(ring => {
+    const r = SCAN_RINGS.radii[ring] * PX_PER_MM;
+    ctx.beginPath(); ctx.arc(guideCx, guideCy, r, 0, Math.PI * 2);
+    ctx.strokeStyle = ring === 7 ? 'rgba(255,220,80,0.4)' : 'rgba(108,99,255,0.4)';
+    ctx.lineWidth = 1; ctx.stroke();
+  });
+  ctx.restore();
+
+  // Draw each detection marker
+  scan.detections.forEach((d, i) => {
+    if (d.removed) return;
+    const px = d.x * SIZE;
+    const py = d.y * SIZE;
+    const pelletPx = SCAN_RINGS.pelletR * PX_PER_MM;
+
+    // Hole circle
+    ctx.beginPath(); ctx.arc(px, py, pelletPx + 3, 0, Math.PI * 2);
+    ctx.strokeStyle = d.isInner10 ? '#f5c842' :
+                      d.score >= 9 ? '#6c63ff' :
+                      d.score >= 7 ? '#60a5fa' : '#f87171';
+    ctx.lineWidth = 2.5; ctx.stroke();
+
+    // Filled centre dot
+    ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI * 2);
+    ctx.fillStyle = ctx.strokeStyle; ctx.fill();
+
+    // Number label
+    ctx.fillStyle = '#fff';
+    ctx.font = '700 11px Inter, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const label = d.score.toFixed(1);
+    // badge background
+    const tw = ctx.measureText(label).width + 6;
+    ctx.fillStyle = 'rgba(0,0,0,0.65)';
+    ctx.beginPath();
+    ctx.roundRect(px - tw/2, py - pelletPx - 18, tw, 14, 3);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillText(label, px, py - pelletPx - 11);
+  });
+
+  renderShotChips();
+  updateAddCount();
+}
+
+function renderShotChips() {
+  const list = $('scanShotsList');
+  list.innerHTML = '';
+  const active = scan.detections.filter(d => !d.removed);
+  if (!active.length) {
+    list.innerHTML = `<span style="color:var(--text-3);font-size:0.8rem;">No shots detected</span>`;
+    return;
+  }
+  scan.detections.forEach((d, i) => {
+    const chip = document.createElement('span');
+    chip.className = `scan-shot-chip${d.removed ? ' removed' : ''}`;
+    chip.textContent = d.removed ? `✕ ${d.score.toFixed(1)}` : `#${i+1} ${d.score.toFixed(1)}`;
+    chip.dataset.idx = i;
+    chip.addEventListener('click', () => {
+      scan.detections[i].removed = !scan.detections[i].removed;
+      renderVerifyCanvas();
+    });
+    list.appendChild(chip);
+  });
+}
+
+function updateAddCount() {
+  const n = scan.detections.filter(d => !d.removed).length;
+  $('scanAddCount').textContent = n;
+  $('scanAddShotsBtn').disabled = n === 0;
+}
+
+/* Handle tap on verify canvas: toggle nearest or add new ──── */
+function handleVerifyCanvasClick(e) {
+  const vc   = $('scanVerifyCanvas');
+  const rect = vc.getBoundingClientRect();
+  const SIZE = 510;
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  const px  = ((clientX - rect.left) / rect.width)  * SIZE;
+  const py  = ((clientY - rect.top)  / rect.height) * SIZE;
+  const fx  = px / SIZE;
+  const fy  = py / SIZE;
+
+  const pelletPx = SCAN_RINGS.pelletR * PX_PER_MM;
+  const hitRadius = (pelletPx + 6) * (SIZE / rect.width);  // scale hit area to display size
+
+  // Find nearest detection within tap radius
+  let nearest = -1, nearestDist = Infinity;
+  scan.detections.forEach((d, i) => {
+    const ddx = d.x * SIZE - px, ddy = d.y * SIZE - py;
+    const dist = Math.sqrt(ddx*ddx + ddy*ddy);
+    if (dist < hitRadius && dist < nearestDist) {
+      nearestDist = dist; nearest = i;
+    }
+  });
+
+  if (nearest >= 0) {
+    // Toggle removal
+    scan.detections[nearest].removed = !scan.detections[nearest].removed;
+  } else {
+    // Add a new manual detection at this position
+    const dxMM = (fx - 0.5) * SCAN_RINGS.cardMM;
+    const dyMM = (fy - 0.5) * SCAN_RINGS.cardMM;
+    const { score, isInner10 } = scanDecimalScore(dxMM, dyMM);
+    if (score > 0) {
+      scan.detections.push({ x: fx, y: fy, score, isInner10, removed: false });
+    }
+  }
+  renderVerifyCanvas();
+}
+
+/* ── Inject confirmed shots into active match series ─────────── */
+function addScannedShotsToMatch() {
+  const confirmed = scan.detections.filter(d => !d.removed);
+  if (!confirmed.length) { showToast('No shots to add'); return; }
+
+  const { shots: totalAllowed } = cfg();
+  let added = 0;
+  for (const d of confirmed) {
+    if (totalShots() >= totalAllowed) break;
+    // Choose scoring mode: if integer match, round to nearest integer
+    let scoreVal  = d.score;
+    let isInner10 = d.isInner10;
+    if (state.scoring === 'integer') {
+      const rounded = Math.round(d.score);
+      scoreVal  = rounded;
+      isInner10 = rounded === 10 && d.score >= 10.5;  // 10.5+ rounds to 10X proxy
+    }
+    state.shots.push({
+      score:     isInner10 ? 10 : scoreVal,
+      isInner10,
+      tx: d.x,
+      ty: d.y,
+    });
+    added++;
+  }
+
+  renderAll();
+  drawTarget();
+  if (totalShots() >= cfg().shots) onMatchComplete();
+
+  closeScanModal();
+  showToast(`${added} shot${added !== 1 ? 's' : ''} added from scan`);
+}
+
+/* ── Run the full pipeline: capture → analyse → show verify ──── */
+async function runCapture(srcCanvas) {
+  if (!srcCanvas) { showToast('Nothing to capture'); return; }
+
+  // Store a copy as the verification background image
+  scan.imgBitmap = srcCanvas;
+
+  // Run CV
+  const result = analyseCanvas(srcCanvas);
+
+  // Check for card validation failure
+  if (result && result.notATarget) {
+    scan.detections = [];
+    $('scanVerifyHint').textContent =
+      'No 10m target card detected — align the cream card in the square and black bullseye in the circle (or tap to mark manually).';
+    scanShowStep('verify');
+    requestAnimationFrame(() => renderVerifyCanvas());
+    return;
+  }
+
+  scan.detections = result;   // plain array on success
+
+  // Update verify hint
+  const n = scan.detections.length;
+  $('scanVerifyHint').textContent = n > 0
+    ? `${n} hole${n !== 1 ? 's' : ''} detected — tap to add/remove · then confirm`
+    : 'No holes detected — tap on the card to add shots manually';
+
+  scanShowStep('verify');
+  // Small delay so canvas is in DOM before drawing
+  requestAnimationFrame(() => renderVerifyCanvas());
+}
+
+/* ── Bind scanner events ──────────────────────────────────────── */
+function bindScanEvents() {
+  $('scanTargetBtn').addEventListener('click', openScanModal);
+  $('scanModalClose').addEventListener('click', closeScanModal);
+  $('scanModal').addEventListener('click', e => {
+    if (e.target === $('scanModal')) closeScanModal();
+  });
+  // Escape key closes the modal and stops camera
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !$('scanModal').classList.contains('hidden')) {
+      closeScanModal();
+    }
+  });
+  $('scanFlipBtn').addEventListener('click', flipCamera);
+
+  $('scanCaptureBtn').addEventListener('click', async () => {
+    const canvas = await captureFrame();
+    await runCapture(canvas);
+  });
+
+  $('scanUploadInput').addEventListener('change', async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    e.target.value = '';
+    try {
+      const canvas = await loadUploadedImage(file);
+      await runCapture(canvas);
+    } catch { showToast('Could not load image'); }
+  });
+
+  $('scanRetakeBtn').addEventListener('click', () => {
+    scan.detections = [];
+    scan.imgBitmap  = null;
+    scanShowStep('view');
+    startCamera();
+  });
+
+  $('scanAddShotsBtn').addEventListener('click', addScannedShotsToMatch);
+
+  // Verify canvas: click + touch
+  $('scanVerifyCanvas').addEventListener('click',      handleVerifyCanvasClick);
+  $('scanVerifyCanvas').addEventListener('touchstart', e => {
+    e.preventDefault(); handleVerifyCanvasClick(e);
+  }, { passive: false });
+}
