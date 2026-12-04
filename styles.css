@@ -899,7 +899,26 @@ h1,h2,h3 { font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
   .main { padding: 0 0.75rem 5rem; }
   .nav__title { font-size: 0.95rem; }
   .shot-pad { grid-template-columns: repeat(3, 1fr); }
-  .decimal-row { grid-template-columns: repeat(4, 1fr); }
+  
+  /* Decimal pad fix — 4-col grid with tighter font so buttons fit horizontally */
+  .decimal-row { 
+    grid-template-columns: repeat(4, 1fr); 
+    gap: 0.35rem;
+  }
+  .decimal-row .pad-btn--decimal {
+    min-width: 0;
+    font-size: 0.85rem;
+    height: 48px;
+  }
+
+  /* Mode segmented — wrap and tighten so "Finals 24" stays visible on iPhone */
+  .segmented { flex-wrap: wrap; }
+  .seg-btn { 
+    font-size: 0.72rem; 
+    padding: 0.3rem 0.4rem; 
+  }
+  .controls-group { min-width: 140px; }
+
   .history-actions { gap: 0.4rem; }
   .history-card__header { gap: 0.75rem; }
 }
