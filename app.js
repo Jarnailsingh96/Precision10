@@ -352,7 +352,7 @@ function drawTarget() {
 
   // ── Retina / HiDPI scaling ──────────────────────────────────
   const dpr     = Math.max(window.devicePixelRatio || 1, 2);
-  const cssSize = canvas.offsetWidth || 420;   // CSS display size (px)
+  const cssSize = canvas.offsetWidth || 460;   // CSS display size (px)
   if (canvas.width !== cssSize * dpr || canvas.height !== cssSize * dpr) {
     canvas.width  = cssSize * dpr;
     canvas.height = cssSize * dpr;
