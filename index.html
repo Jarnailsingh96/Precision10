@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Precision10 — 10m Air Pistol Tracker</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <!-- ═══════════════════════════════════════════
+       NAV
+  ═══════════════════════════════════════════ -->
+  <nav class="nav" id="nav">
+    <div class="nav__inner">
+      <div class="nav__brand">
+        <span class="nav__logo">🎯</span>
+        <span class="nav__title">Precision<strong>10</strong></span>
+      </div>
+      <div class="nav__links">
+        <button class="nav__link active" data-section="tracker">Tracker</button>
+        <button class="nav__link" data-section="notes">Notes</button>
+        <button class="nav__link" data-section="history">History</button>
+      </div>
+      <div class="nav__controls">
+        <button class="btn-icon" id="themeToggle" title="Toggle theme" aria-label="Toggle theme">
+          <span id="themeIcon">☀️</span>
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ═══════════════════════════════════════════
+       HERO / STATS BAR
+  ═══════════════════════════════════════════ -->
+  <section class="hero" id="heroSection">
+    <div class="hero__bg"></div>
+    <div class="hero__content">
+      <div class="hero__label" id="modeLabel">QUALIFICATION MATCH · 60 SHOTS</div>
+      <div class="hero__score">
+        <span class="hero__total" id="heroTotal">000</span>
+        <span class="hero__max" id="heroMax">/ 600</span>
+      </div>
+      <div class="stats-bar">
+        <div class="stat-pill">
+          <span class="stat-pill__label">Average</span>
+          <span class="stat-pill__value" id="statAvg">—</span>
+        </div>
+        <div class="stat-pill stat-pill--accent">
+          <span class="stat-pill__label">Inner 10X</span>
+          <span class="stat-pill__value" id="statInner">0</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-pill__label">Shots</span>
+          <span class="stat-pill__value" id="statShots">0</span>
+        </div>
+        <div class="stat-pill stat-pill--gold">
+          <span class="stat-pill__label">Personal Best</span>
+          <span class="stat-pill__value" id="statPB">—</span>
+        </div>
+        <div class="stat-pill" id="sighterPill">
+          <span class="stat-pill__label">Sighters</span>
+          <span class="stat-pill__value" id="statSighters">0</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════
+       MAIN TRACKER SECTION
+  ═══════════════════════════════════════════ -->
+  <main class="main">
+
+    <!-- ── SECTION: TRACKER ─────────────────── -->
+    <section class="section" id="section-tracker">
+
+      <!-- Mode Controls -->
+      <div class="controls-row glass-card">
+        <div class="controls-group">
+          <label class="toggle-label">Mode</label>
+          <div class="segmented" id="modeSegmented">
+            <button class="seg-btn active" data-mode="qualification">Qualification</button>
+            <button class="seg-btn" data-mode="finals10">Finals 10</button>
+            <button class="seg-btn" data-mode="finals24">Finals 24</button>
+          </div>
+        </div>
+        <div class="controls-group">
+          <label class="toggle-label">Scoring</label>
+          <div class="segmented" id="scoringSegmented">
+            <button class="seg-btn active" data-scoring="integer">Integer</button>
+            <button class="seg-btn" data-scoring="decimal">Decimal</button>
+          </div>
+        </div>
+        <div class="controls-group">
+          <label class="toggle-label">Phase</label>
+          <div class="segmented" id="phaseSegmented">
+            <button class="seg-btn active" data-phase="match">Match</button>
+            <button class="seg-btn" data-phase="sighter">Sighter</button>
+          </div>
+        </div>
+        <button class="btn btn--danger btn--sm" id="resetMatch">↺ Reset Match</button>
+        <button class="btn btn--primary btn--sm" id="savePartialBtn">💾 Save Session</button>
+      </div>
+
+      <!-- Timer -->
+      <div class="timer-card glass-card">
+        <div class="timer__display" id="timerDisplay">75:00</div>
+        <div class="timer__label">ISSF MATCH TIMER</div>
+        <div class="timer__controls">
+          <button class="btn btn--primary" id="timerStart">▶ Start</button>
+          <button class="btn btn--outline" id="timerPause" disabled>⏸ Pause</button>
+          <button class="btn btn--outline" id="timerReset">↺ Reset</button>
+        </div>
+      </div>
+
+      <!-- Shot Entry Pad + Target toggle -->
+      <div class="pad-card glass-card">
+        <div class="pad-card__header">
+          <h2 class="section-title">Shot Entry</h2>
+          <div class="pad-card__header-right">
+            <div class="pad-status" id="padStatus">Series 1 · Shot 1</div>
+            <div class="segmented segmented--sm" id="entryToggle">
+              <button class="seg-btn active" data-entry="pad">⌨ Keypad</button>
+              <button class="seg-btn" data-entry="target">🎯 Target</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Integer pad -->
+        <div class="shot-pad" id="integerPad">
+          <button class="pad-btn pad-btn--10x" data-score="10x">10X</button>
+          <button class="pad-btn pad-btn--10" data-score="10">10</button>
+          <button class="pad-btn pad-btn--9" data-score="9">9</button>
+          <button class="pad-btn pad-btn--8" data-score="8">8</button>
+          <button class="pad-btn pad-btn--7" data-score="7">7</button>
+          <button class="pad-btn pad-btn--6" data-score="6">6</button>
+          <button class="pad-btn pad-btn--5" data-score="5">5</button>
+          <button class="pad-btn pad-btn--4" data-score="4">4</button>
+          <button class="pad-btn pad-btn--3" data-score="3">3</button>
+          <button class="pad-btn pad-btn--2" data-score="2">2</button>
+          <button class="pad-btn pad-btn--1" data-score="1">1</button>
+          <button class="pad-btn pad-btn--0" data-score="0">0</button>
+        </div>
+
+        <!-- Decimal pad -->
+        <div class="shot-pad shot-pad--decimal hidden" id="decimalPad">
+          <div class="decimal-row" id="decimalRow"></div>
+        </div>
+
+        <!-- Target canvas panel -->
+        <div class="target-panel hidden" id="targetPanel">
+          <div class="target-wrap">
+            <canvas id="targetCanvas" width="420" height="420"></canvas>
+            <div class="target-mpi" id="targetMPI"></div>
+          </div>
+          <div class="target-footer">
+            <div class="target-info" id="targetInfo">Click / tap target to log a shot</div>
+            <button class="btn btn--outline btn--sm" id="clearTargetBtn">✕ Clear Marks</button>
+          </div>
+        </div>
+
+        <button class="btn btn--outline btn--wide" id="undoBtn">⌫ Undo Last Shot</button>
+      </div>
+
+      <!-- Scorecard Grid -->
+      <div class="scorecard-wrap glass-card">
+        <h2 class="section-title">Live Scorecard</h2>
+        <div class="scorecard" id="scorecard"></div>
+        <div class="scorecard-total-row">
+          <span class="scorecard-total-label">Total</span>
+          <span class="scorecard-total-value" id="scorecardTotal">0 / 600</span>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ── SECTION: NOTES ─────────────────── -->
+    <section class="section hidden" id="section-notes">
+      <div class="notes-card glass-card">
+        <h2 class="section-title">Dry-Fire & Session Notes</h2>
+
+        <form class="notes-form" id="notesForm">
+          <div class="form-row form-row--2">
+            <div class="form-group">
+              <label class="form-label">Session Type</label>
+              <select class="form-control" id="sessionType">
+                <option value="Live Match">🎯 Live Match</option>
+                <option value="Pellet Training">💊 Pellet Training</option>
+                <option value="Dry-Fire Holding">🔫 Dry-Fire Holding</option>
+                <option value="Snap Cap Trigger">⚙️ Snap Cap Trigger</option>
+                <option value="Balance & Posture">🧘 Balance & Posture</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Date</label>
+              <input class="form-control" type="date" id="sessionDate" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Pistol & Pellet Setup</label>
+            <input class="form-control" type="text" id="setupNotes" placeholder="e.g. Morini CM 162EI · RWS Meisterkugeln · grip &amp; trigger adj." />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Technical Takeaways</label>
+            <textarea class="form-control form-textarea" id="techNotes" rows="4" placeholder="e.g. Trigger press felt heavy in shots 7-9. Sight alignment drifting left on follow-through. Right wrist tension noted in series 4..."></textarea>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Score (if applicable)</label>
+            <input class="form-control" type="number" id="noteScore" placeholder="e.g. 564" min="0" max="600" />
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn--primary btn--wide">💾 Save Session Note</button>
+          </div>
+        </form>
+
+        <div class="notes-saved" id="notesSaved">
+          <h3 class="notes-saved__title">Recent Notes</h3>
+          <div id="notesListContainer"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── SECTION: HISTORY ─────────────────── -->
+    <section class="section hidden" id="section-history">
+      <div class="history-controls glass-card">
+        <h2 class="section-title">Session History</h2>
+        <div class="history-actions">
+          <button class="btn btn--primary btn--sm" id="exportJSON">📤 Export JSON</button>
+          <button class="btn btn--primary btn--sm" id="exportCSV">📊 Export CSV</button>
+          <label class="btn btn--outline btn--sm" for="importFile">📥 Import JSON</label>
+          <input type="file" id="importFile" accept=".json" class="hidden" />
+          <button class="btn btn--danger btn--sm" id="clearSamples">🧹 Clear Sample Data</button>
+        </div>
+      </div>
+      <div class="trend-card glass-card" id="trendCard">
+        <div class="trend-card__header">
+          <h2 class="section-title" style="margin-bottom:0">Score Trend</h2>
+          <div class="trend-legend">
+            <span class="trend-legend__item trend-legend__item--score">Avg / Shot</span>
+            <span class="trend-legend__item trend-legend__item--inner">Inner 10X</span>
+          </div>
+        </div>
+        <div class="trend-canvas-wrap">
+          <canvas id="trendCanvas" height="200"></canvas>
+          <div class="trend-tooltip hidden" id="trendTooltip"></div>
+        </div>
+      </div>
+      <div class="history-list" id="historyList"></div>
+    </section>
+
+  </main>
+
+  <!-- ═══════════════════════════════════════════
+       SAVE MATCH MODAL
+  ═══════════════════════════════════════════ -->
+  <div class="modal-overlay hidden" id="saveModal">
+    <div class="modal glass-card">
+      <div class="modal__icon">🏆</div>
+      <h2 class="modal__title">Match Complete!</h2>
+      <p class="modal__body" id="modalBody">You scored <strong id="modalScore">0</strong> / 600 with <strong id="modalInner">0</strong> Inner 10X.</p>
+      <div class="modal__actions">
+        <button class="btn btn--primary btn--wide" id="saveMatchBtn">💾 Save to History</button>
+        <button class="btn btn--outline" id="discardMatchBtn">Discard</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
