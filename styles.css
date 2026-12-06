@@ -1303,3 +1303,321 @@ h1,h2,h3 { font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
   .scan-view-actions { gap: 0.4rem; }
   .scan-view-actions .btn { font-size: 0.78rem; padding: 0.4rem 0.75rem; }
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   NEW FEATURES — v4
+   1. Inline Click Calculator   2. Dry Fire tab
+═══════════════════════════════════════════════════════════════ */
+
+/* ── CLICK CALCULATOR ────────────────────────────────────────── */
+.click-calc-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  width: 100%;
+  max-width: 460px;
+  margin: 0.4rem auto 0;
+  padding: 0.6rem 0.75rem;
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.click-calc__left {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  flex: 1;
+}
+.click-calc__preset {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.3rem 0.5rem;
+  cursor: pointer;
+  min-width: 0;
+  flex: 1;
+}
+.click-calc__preset:focus { outline: none; border-color: var(--accent); }
+.click-calc__custom {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.click-calc__custom-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-3);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.click-calc__custom-input {
+  width: 46px;
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text-1);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.2rem 0.3rem;
+  font-family: 'JetBrains Mono', monospace;
+  text-align: center;
+}
+.click-calc__custom-input:focus { outline: none; border-color: var(--accent); }
+.click-calc__result {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--accent-2);
+  font-family: 'JetBrains Mono', monospace;
+  white-space: nowrap;
+  flex-shrink: 0;
+  line-height: 1.4;
+  text-align: right;
+}
+.click-calc__result.zeroed { color: var(--green); }
+
+/* ── DRY FIRE CONTROLS ────────────────────────────────────────── */
+.df-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.df-controls__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.df-audio-row {
+  display: flex;
+  gap: 0.5rem;
+}
+.df-toggle {
+  min-width: 90px;
+}
+.df-toggle.active {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+
+/* Preset pills */
+.df-presets {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.df-preset-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.df-preset-pill {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 100px;
+  color: var(--text-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-family: inherit;
+  padding: 0.3rem 0.9rem;
+  cursor: pointer;
+  transition: all var(--transition);
+  white-space: nowrap;
+}
+.df-preset-pill:hover { background: var(--surface-2); border-color: var(--accent); color: var(--accent); }
+
+/* Phase inputs */
+.df-inputs {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.df-input-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  flex: 1;
+  min-width: 70px;
+}
+.df-input-label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.df-input {
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-1);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 1rem;
+  font-weight: 700;
+  padding: 0.4rem 0.5rem;
+  text-align: center;
+  width: 100%;
+  transition: border-color var(--transition);
+}
+.df-input:focus { outline: none; border-color: var(--accent); }
+.df-input-unit {
+  font-size: 0.7rem;
+  color: var(--text-3);
+  text-align: center;
+  margin-top: -0.2rem;
+}
+
+/* ── DRY FIRE TIMER CARD ─────────────────────────────────────── */
+.df-timer-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+/* Circular progress ring */
+.df-phase-ring {
+  position: relative;
+  width: 220px;
+  height: 220px;
+  flex-shrink: 0;
+}
+.df-phase-ring__svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.df-ring-bg {
+  fill: none;
+  stroke: var(--surface-2);
+  stroke-width: 7;
+}
+.df-ring-progress {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-dasharray: 326.73;   /* 2π × 52 */
+  stroke-dashoffset: 326.73;
+  transition: stroke-dashoffset 0.9s linear, stroke 0.3s;
+}
+/* Phase colour overrides on the ring */
+.df-phase--ready      .df-ring-progress { stroke: var(--accent-2); }
+.df-phase--aim        .df-ring-progress { stroke: var(--green); }
+.df-phase--followthru .df-ring-progress { stroke: var(--gold); }
+.df-phase--rest       .df-ring-progress { stroke: var(--text-3); }
+.df-phase--complete   .df-ring-progress { stroke: var(--green); }
+
+.df-phase-ring__content {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+}
+.df-phase-label {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.df-phase-secs {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 3rem;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  color: var(--text-1);
+  line-height: 1;
+}
+.df-phase-set {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-3);
+  letter-spacing: 0.06em;
+}
+
+.df-timer-controls {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+/* ── DRY FIRE LOG ────────────────────────────────────────────── */
+.df-log-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.df-log__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.df-log-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.df-log-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.65rem 0.9rem;
+  flex-wrap: wrap;
+}
+.df-log-item__date {
+  font-size: 0.75rem;
+  color: var(--text-3);
+  min-width: 90px;
+}
+.df-log-item__drill {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-1);
+  flex: 1;
+}
+.df-log-item__stats {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.df-log-stat {
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--accent-2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 100px;
+  padding: 0.15rem 0.55rem;
+}
+
+/* ── RESPONSIVE ───────────────────────────────────────────────── */
+@media (max-width: 540px) {
+  .df-phase-ring { width: 180px; height: 180px; }
+  .df-phase-secs { font-size: 2.4rem; }
+  .click-calc-row { max-width: 100%; }
+  .df-inputs { gap: 0.5rem; }
+}

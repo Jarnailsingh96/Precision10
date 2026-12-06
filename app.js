@@ -144,6 +144,10 @@ function init() {
   bindEvents();
   animateSection('tracker');
   $('sessionDate').value = new Date().toISOString().slice(0, 10);
+  // v4 additions
+  loadPistolPreset();
+  loadDFSessions();
+  renderDFLog();
 }
 
 /* ── PERSIST ───────────────────────────────────────────────────── */
@@ -504,10 +508,18 @@ function drawTarget() {
     const windage = offXmm >= 0 ? `${offXmm.toFixed(1)}R` : `${Math.abs(offXmm).toFixed(1)}L`;
     const elev    = offYmm >= 0 ? `${offYmm.toFixed(1)}H` : `${Math.abs(offYmm).toFixed(1)}Lo`;
     dom.targetInfo.textContent = `MPI  ${windage}  ·  ${elev}  (${matchShots.length} shots)`;
+    // Click calculator
+    const ccRow = $('clickCalcRow');
+    if (ccRow) ccRow.classList.remove('hidden');
+    renderClickCalc(offXmm, offYmm);
   } else if (matchShots.length === 0) {
     dom.targetInfo.textContent = 'Click / tap target to log a shot';
+    const ccRow = $('clickCalcRow');
+    if (ccRow) ccRow.classList.add('hidden');
   } else {
     dom.targetInfo.textContent = `1 shot logged — need 2+ for MPI`;
+    const ccRow = $('clickCalcRow');
+    if (ccRow) ccRow.classList.add('hidden');
   }
 }
 
@@ -1098,9 +1110,10 @@ function toggleTheme() {
    SECTION NAVIGATION
 ═══════════════════════════════════════════════════════════════ */
 function showSection(name) {
-  ['tracker', 'notes', 'history'].forEach(s => {
+  ['tracker', 'notes', 'history', 'dryfire'].forEach(s => {
     const el   = $(`section-${s}`);
     const link = document.querySelector(`[data-section="${s}"]`);
+    if (!el || !link) return;
     if (s === name) {
       el.classList.remove('hidden');
       link.classList.add('active');
@@ -1305,10 +1318,432 @@ function bindEvents() {
 
   /* Scanner */
   bindScanEvents();
+
+  /* Click calculator */
+  bindClickCalcEvents();
+
+  /* Dry fire */
+  bindDFEvents();
 }
 
 /* ── START ──────────────────────────────────────────────────── */
 document.addEventListener('DOMContentLoaded', init);
+
+/* ═══════════════════════════════════════════════════════════════
+   NEW FEATURES — v4
+   1. Inline Rear Sight Click Calculator
+   2. Dry Fire tab
+═══════════════════════════════════════════════════════════════ */
+
+/* ── CLICK CALCULATOR ──────────────────────────────────────────
+   Storage key and pistol preset data.
+   offXmm > 0 → group is Right  → correct by moving sight Right
+   offYmm > 0 → group is High   → correct by moving sight Down
+─────────────────────────────────────────────────────────────── */
+const PISTOL_KEY = 'p10_pistol_v1';
+
+const PISTOL_PRESETS = {
+  steyr:   { label: 'Steyr EVO 10 / LP10',       h: 1.2, v: 1.2 },
+  morini:  { label: 'Morini CM 162EI / 200EI',    h: 1.0, v: 1.5 },
+  pardini: { label: 'Pardini K12',                h: 1.8, v: 1.8 },
+  walther: { label: 'Walther LP500',              h: 0.8, v: 0.8 },
+  custom:  { label: 'Custom',                     h: 1.2, v: 1.2 },
+};
+
+function loadPistolPreset() {
+  const saved = localStorage.getItem(PISTOL_KEY);
+  if (!saved) return;
+  try {
+    const { key, customH, customV } = JSON.parse(saved);
+    if (key && PISTOL_PRESETS[key]) {
+      $('pistolPreset').value = key;
+      if (key === 'custom') {
+        if (customH) $('clickCustomH').value = customH;
+        if (customV) $('clickCustomV').value = customV;
+        $('clickCustomWrap').classList.remove('hidden');
+      }
+    }
+  } catch { /* ignore corrupt data */ }
+}
+
+function savePistolPreset() {
+  const key = $('pistolPreset').value;
+  localStorage.setItem(PISTOL_KEY, JSON.stringify({
+    key,
+    customH: $('clickCustomH').value,
+    customV: $('clickCustomV').value,
+  }));
+}
+
+function getClickValues() {
+  const key = $('pistolPreset').value;
+  if (key === 'custom') {
+    return {
+      h: Math.max(0.1, parseFloat($('clickCustomH').value) || 1.2),
+      v: Math.max(0.1, parseFloat($('clickCustomV').value) || 1.2),
+    };
+  }
+  return PISTOL_PRESETS[key] || PISTOL_PRESETS.steyr;
+}
+
+/* Called from drawTarget() after MPI is computed */
+function renderClickCalc(offXmm, offYmm) {
+  const row = $('clickCalcRow');
+  if (!row) return;
+
+  const { h: horizClick, v: vertClick } = getClickValues();
+  const hClicks = Math.round(Math.abs(offXmm) / horizClick);
+  const vClicks = Math.round(Math.abs(offYmm) / vertClick);
+
+  if (hClicks === 0 && vClicks === 0) {
+    row.querySelector('.click-calc__result').textContent = 'Zeroed (0 clicks)';
+    row.querySelector('.click-calc__result').className   = 'click-calc__result zeroed';
+    return;
+  }
+
+  const hDir = offXmm > 0 ? 'Right' : 'Left';     // group right → sight right
+  const vDir = offYmm > 0 ? 'Down'  : 'Up';        // group high  → sight down
+  const parts = [];
+  if (hClicks > 0) parts.push(`${hClicks} click${hClicks !== 1 ? 's' : ''} ${hDir}`);
+  if (vClicks > 0) parts.push(`${vClicks} click${vClicks !== 1 ? 's' : ''} ${vDir}`);
+
+  const el = row.querySelector('.click-calc__result');
+  el.textContent = parts.join(' · ');
+  el.className   = 'click-calc__result';
+}
+
+function bindClickCalcEvents() {
+  $('pistolPreset').addEventListener('change', () => {
+    const isCustom = $('pistolPreset').value === 'custom';
+    $('clickCustomWrap').classList.toggle('hidden', !isCustom);
+    savePistolPreset();
+    drawTarget();   // re-render with updated click values
+  });
+  ['clickCustomH', 'clickCustomV'].forEach(id => {
+    $(id).addEventListener('input', () => { savePistolPreset(); drawTarget(); });
+  });
+}
+
+/* ── Patch drawTarget() to show/hide calc row and call renderClickCalc ──
+   We extend the MPI branch of drawTarget by hooking into the
+   existing dom.targetInfo update. The draw function already computes
+   offXmm / offYmm — we pull them out into module-level vars. */
+let _lastMPIX = null, _lastMPIY = null;
+
+/* ── DRY FIRE ENGINE ───────────────────────────────────────────
+   Storage key, state, AudioContext tones, phase sequencer.
+─────────────────────────────────────────────────────────────── */
+const DRYFIRE_KEY = 'p10_dryfire_v1';
+
+const DF_PHASES = ['ready', 'aim', 'followthru', 'rest'];
+const DF_PHASE_LABELS = {
+  ready:      'READY',
+  aim:        'LIFT & AIM',
+  followthru: 'FOLLOW-THROUGH',
+  rest:       'REST',
+  complete:   'COMPLETE',
+};
+
+const dfState = {
+  running:   false,
+  paused:    false,
+  phase:     'ready',
+  secsLeft:  0,
+  currentSet: 0,
+  totalSets:  20,
+  interval:   null,
+  voiceOn:    false,
+  muteOn:     false,
+  sessions:   [],
+  // Timing for log
+  drillStartTime: null,
+  completedSets:  0,
+  totalHoldSecs:  0,
+};
+
+function loadDFSessions() {
+  try {
+    const raw = localStorage.getItem(DRYFIRE_KEY);
+    if (raw) dfState.sessions = JSON.parse(raw);
+  } catch { dfState.sessions = []; }
+}
+function saveDFSessions() {
+  localStorage.setItem(DRYFIRE_KEY, JSON.stringify(dfState.sessions));
+}
+
+/* ── Web Audio beeps ─────────────────────────────────────────── */
+let _audioCtx = null;
+function getAudioCtx() {
+  if (!_audioCtx) _audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return _audioCtx;
+}
+
+function playBeep({ freq = 440, duration = 0.12, type = 'sine', volume = 0.4, delay = 0 } = {}) {
+  if (dfState.muteOn) return;
+  try {
+    const ctx  = getAudioCtx();
+    const osc  = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type      = type;
+    osc.frequency.setValueAtTime(freq, ctx.currentTime + delay);
+    gain.gain.setValueAtTime(volume, ctx.currentTime + delay);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + delay + duration);
+    osc.start(ctx.currentTime + delay);
+    osc.stop(ctx.currentTime + delay + duration + 0.05);
+  } catch { /* AudioContext blocked — no-op */ }
+}
+
+const DF_CUES = {
+  ready:      () => playBeep({ freq: 660, duration: 0.10 }),
+  aim:        () => { playBeep({ freq: 880, duration: 0.14 }); playBeep({ freq: 1100, duration: 0.14, delay: 0.18 }); },
+  followthru: () => playBeep({ freq: 1320, duration: 0.08, type: 'square', volume: 0.3 }),
+  rest:       () => playBeep({ freq: 330, duration: 0.22, type: 'triangle' }),
+  complete:   () => {
+    [0, 0.18, 0.36, 0.54].forEach((d, i) =>
+      playBeep({ freq: 523 + i * 130, duration: 0.18, delay: d }));
+  },
+};
+
+function speakCue(text) {
+  if (!dfState.voiceOn || dfState.muteOn) return;
+  if (!window.speechSynthesis) return;
+  window.speechSynthesis.cancel();
+  const utt = new SpeechSynthesisUtterance(text);
+  utt.rate   = 0.95;
+  utt.volume = 0.9;
+  window.speechSynthesis.speak(utt);
+}
+
+/* ── Drill configuration from inputs ────────────────────────── */
+function getDFConfig() {
+  return {
+    prep:   Math.max(1, parseInt($('dfPrep').value)   || 5),
+    aim:    Math.max(1, parseInt($('dfAim').value)    || 15),
+    follow: Math.max(1, parseInt($('dfFollow').value) || 3),
+    rest:   Math.max(1, parseInt($('dfRest').value)   || 15),
+    sets:   Math.max(1, parseInt($('dfSets').value)   || 20),
+  };
+}
+
+function applyDFPreset(key) {
+  const presets = {
+    trigger:   { prep: 5,  aim: 12, follow: 3, rest: 15, sets: 20 },
+    endurance: { prep: 5,  aim: 45, follow: 5, rest: 15, sets: 10 },
+    finals:    { prep: 10, aim: 50, follow: 5, rest: 10, sets: 10 },
+  };
+  const p = presets[key];
+  if (!p) return;
+  $('dfPrep').value   = p.prep;
+  $('dfAim').value    = p.aim;
+  $('dfFollow').value = p.follow;
+  $('dfRest').value   = p.rest;
+  $('dfSets').value   = p.sets;
+}
+
+/* ── Ring progress SVG ───────────────────────────────────────── */
+const RING_CIRCUMFERENCE = 2 * Math.PI * 52;   // 326.73
+
+function updateDFRing(fraction, phase) {
+  const ring = $('dfRingProgress');
+  if (!ring) return;
+  ring.style.strokeDashoffset = RING_CIRCUMFERENCE * (1 - Math.max(0, Math.min(1, fraction)));
+  // Colour via parent class
+  const card = $('dfPhaseRing');
+  card.className = `df-phase-ring df-phase--${phase}`;
+}
+
+/* ── Phase sequencer ─────────────────────────────────────────── */
+function dfStartPhase(phase, durationSecs, setNum, totalSets) {
+  dfState.phase    = phase;
+  dfState.secsLeft = durationSecs;
+
+  $('dfPhaseLabel').textContent = DF_PHASE_LABELS[phase] || phase.toUpperCase();
+  $('dfPhaseSet').textContent   = `Set ${setNum} / ${totalSets}`;
+
+  DF_CUES[phase]?.();
+  const voiceText = { ready: 'Ready', aim: 'Aim', followthru: 'Hold', rest: 'Rest', complete: 'Complete' }[phase];
+  if (voiceText) speakCue(voiceText);
+
+  updateDFRing(1, phase);
+}
+
+function dfTick() {
+  if (!dfState.running || dfState.paused) return;
+  const cfg = getDFConfig();
+
+  dfState.secsLeft--;
+  $('dfPhaseSecs').textContent = dfState.secsLeft;
+
+  const phaseDur = {
+    ready: cfg.prep, aim: cfg.aim, followthru: cfg.follow, rest: cfg.rest,
+  }[dfState.phase] || 1;
+  updateDFRing(dfState.secsLeft / phaseDur, dfState.phase);
+
+  if (dfState.secsLeft > 0) return;
+
+  // Advance to next phase
+  const order = ['ready', 'aim', 'followthru', 'rest'];
+  const idx   = order.indexOf(dfState.phase);
+
+  if (dfState.phase === 'followthru') {
+    dfState.completedSets++;
+    dfState.totalHoldSecs += cfg.aim;
+  }
+
+  if (dfState.phase === 'rest') {
+    // End of one full set
+    if (dfState.completedSets >= cfg.sets) {
+      dfDrillComplete();
+      return;
+    }
+    dfState.currentSet++;
+    dfStartPhase('ready', cfg.prep, dfState.currentSet, cfg.sets);
+  } else {
+    const nextPhase = order[idx + 1];
+    dfStartPhase(nextPhase, cfg[{ ready:'prep', aim:'aim', followthru:'follow', rest:'rest' }[nextPhase]], dfState.currentSet, cfg.sets);
+  }
+}
+
+function dfDrillComplete() {
+  clearInterval(dfState.interval);
+  dfState.running = false;
+  dfState.phase   = 'complete';
+
+  $('dfPhaseLabel').textContent = DF_PHASE_LABELS.complete;
+  $('dfPhaseSecs').textContent  = '✓';
+  $('dfPhaseSet').textContent   = `${dfState.completedSets} sets done`;
+  $('dfStartBtn').disabled      = false;
+  $('dfPauseBtn').disabled      = true;
+  updateDFRing(1, 'complete');
+
+  DF_CUES.complete();
+  speakCue('Complete');
+
+  // Log the session
+  const cfg     = getDFConfig();
+  const session = {
+    id:          `df_${Date.now()}`,
+    date:        new Date().toISOString().slice(0, 10),
+    prep:        cfg.prep, aim: cfg.aim, follow: cfg.follow, rest: cfg.rest,
+    totalSets:   cfg.sets,
+    completed:   dfState.completedSets,
+    totalHold:   dfState.totalHoldSecs,
+    duration:    dfState.drillStartTime ? Math.round((Date.now() - dfState.drillStartTime) / 1000) : 0,
+  };
+  dfState.sessions.unshift(session);
+  saveDFSessions();
+  renderDFLog();
+  showToast(`Drill complete — ${dfState.completedSets} sets logged`);
+}
+
+function dfStart() {
+  if (dfState.running && !dfState.paused) return;
+  if (dfState.paused) {
+    // Resume
+    dfState.paused  = false;
+    dfState.running = true;
+    $('dfStartBtn').disabled = true;
+    $('dfPauseBtn').disabled = false;
+    return;
+  }
+  // Fresh start
+  const cfg = getDFConfig();
+  dfState.running        = true;
+  dfState.paused         = false;
+  dfState.currentSet     = 1;
+  dfState.completedSets  = 0;
+  dfState.totalHoldSecs  = 0;
+  dfState.drillStartTime = Date.now();
+  dfState.totalSets      = cfg.sets;
+
+  $('dfStartBtn').disabled = true;
+  $('dfPauseBtn').disabled = false;
+  $('dfPhaseSecs').textContent = cfg.prep;
+
+  clearInterval(dfState.interval);
+  dfStartPhase('ready', cfg.prep, 1, cfg.sets);
+  dfState.interval = setInterval(dfTick, 1000);
+}
+
+function dfPause() {
+  if (!dfState.running) return;
+  dfState.paused  = !dfState.paused;
+  $('dfPauseBtn').textContent  = dfState.paused ? '▶ Resume' : '⏸ Pause';
+  $('dfStartBtn').disabled     = !dfState.paused;
+}
+
+function dfReset() {
+  clearInterval(dfState.interval);
+  dfState.running = false;
+  dfState.paused  = false;
+  dfState.phase   = 'ready';
+
+  $('dfStartBtn').disabled     = false;
+  $('dfPauseBtn').disabled     = true;
+  $('dfPauseBtn').textContent  = '⏸ Pause';
+  $('dfPhaseLabel').textContent = 'READY';
+  $('dfPhaseSecs').textContent  = '—';
+  $('dfPhaseSet').textContent   = 'Set — / —';
+  updateDFRing(0, 'ready');
+}
+
+/* ── Render log ──────────────────────────────────────────────── */
+function renderDFLog() {
+  const list = $('dfLogList');
+  if (!dfState.sessions.length) {
+    list.innerHTML = `<div class="empty-state" style="padding:2rem 0">
+      <div class="empty-state__icon">🔫</div>
+      <div class="empty-state__text">No dry-fire sessions yet.</div></div>`;
+    return;
+  }
+  list.innerHTML = dfState.sessions.map(s => {
+    const dateStr = new Date(s.date + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    const mins    = Math.floor(s.duration / 60), secs = s.duration % 60;
+    const dur     = s.duration ? `${mins}m ${secs}s` : '—';
+    const holdMin = Math.floor(s.totalHold / 60), holdSec = s.totalHold % 60;
+    const hold    = `${holdMin > 0 ? holdMin + 'm ' : ''}${holdSec}s hold`;
+    return `<div class="df-log-item">
+      <span class="df-log-item__date">${dateStr}</span>
+      <span class="df-log-item__drill">${s.aim}s aim · ${s.rest}s rest</span>
+      <div class="df-log-item__stats">
+        <span class="df-log-stat">${s.completed}/${s.totalSets} sets</span>
+        <span class="df-log-stat">${hold}</span>
+        <span class="df-log-stat">${dur}</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+/* ── Bind dry-fire events ────────────────────────────────────── */
+function bindDFEvents() {
+  $('dfStartBtn').addEventListener('click', dfStart);
+  $('dfPauseBtn').addEventListener('click', dfPause);
+  $('dfResetBtn').addEventListener('click', dfReset);
+
+  document.querySelectorAll('.df-preset-pill').forEach(btn =>
+    btn.addEventListener('click', () => applyDFPreset(btn.dataset.preset)));
+
+  $('dfVoiceBtn').addEventListener('click', () => {
+    dfState.voiceOn = !dfState.voiceOn;
+    $('dfVoiceBtn').classList.toggle('active', dfState.voiceOn);
+  });
+  $('dfMuteBtn').addEventListener('click', () => {
+    dfState.muteOn = !dfState.muteOn;
+    $('dfMuteBtn').classList.toggle('active', dfState.muteOn);
+    $('dfMuteBtn').textContent = dfState.muteOn ? '🔇 Muted' : '🔔 Sound';
+  });
+  $('dfClearLogBtn').addEventListener('click', () => {
+    if (!confirm('Clear all dry-fire sessions?')) return;
+    dfState.sessions = [];
+    saveDFSessions();
+    renderDFLog();
+    showToast('Dry-fire log cleared');
+  });
+}
+
+
 
 /* ═══════════════════════════════════════════════════════════════
    SCAN TARGET — v3

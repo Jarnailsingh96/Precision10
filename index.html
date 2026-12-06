@@ -21,6 +21,7 @@
       </div>
       <div class="nav__links">
         <button class="nav__link active" data-section="tracker">Tracker</button>
+        <button class="nav__link" data-section="dryfire">Dry Fire</button>
         <button class="nav__link" data-section="notes">Notes</button>
         <button class="nav__link" data-section="history">History</button>
       </div>
@@ -162,6 +163,26 @@
             <div class="target-info" id="targetInfo">Click / tap target to log a shot</div>
             <button class="btn btn--outline btn--sm" id="clearTargetBtn">✕ Clear Marks</button>
           </div>
+          <!-- Click calculator — shown when ≥1 shot plotted -->
+          <div class="click-calc-row hidden" id="clickCalcRow">
+            <div class="click-calc__left">
+              <select class="click-calc__preset" id="pistolPreset">
+                <option value="steyr">Steyr EVO 10 / LP10</option>
+                <option value="morini">Morini CM 162EI / 200EI</option>
+                <option value="pardini">Pardini K12</option>
+                <option value="walther">Walther LP500</option>
+                <option value="custom">Custom</option>
+              </select>
+              <div class="click-calc__custom hidden" id="clickCustomWrap">
+                <label class="click-calc__custom-label">H</label>
+                <input class="click-calc__custom-input" id="clickCustomH" type="number" min="0.1" max="5" step="0.1" value="1.2" />
+                <label class="click-calc__custom-label">V</label>
+                <input class="click-calc__custom-input" id="clickCustomV" type="number" min="0.1" max="5" step="0.1" value="1.2" />
+                <span class="click-calc__custom-label">mm/click</span>
+              </div>
+            </div>
+            <div class="click-calc__result" id="clickCalcResult">—</div>
+          </div>
         </div>
 
         <button class="btn btn--outline btn--wide" id="undoBtn">⌫ Undo Last Shot</button>
@@ -255,6 +276,89 @@
         </div>
       </div>
       <div class="history-list" id="historyList"></div>
+    </section>
+
+    <!-- ── SECTION: DRY FIRE ─────────────────── -->
+    <section class="section hidden" id="section-dryfire">
+
+      <!-- Drill Controls Card -->
+      <div class="df-controls glass-card">
+        <div class="df-controls__header">
+          <h2 class="section-title">Dry Fire Drill</h2>
+          <div class="df-audio-row">
+            <button class="btn btn--outline btn--sm df-toggle" id="dfVoiceBtn">🗣 Voice</button>
+            <button class="btn btn--outline btn--sm df-toggle" id="dfMuteBtn">🔔 Sound</button>
+          </div>
+        </div>
+
+        <!-- Quick presets -->
+        <div class="df-presets">
+          <span class="df-preset-label">Presets:</span>
+          <button class="df-preset-pill" data-preset="trigger">Trigger Drill</button>
+          <button class="df-preset-pill" data-preset="endurance">Endurance Hold</button>
+          <button class="df-preset-pill" data-preset="finals">Finals Cadence</button>
+        </div>
+
+        <!-- Phase time inputs -->
+        <div class="df-inputs">
+          <div class="df-input-group">
+            <label class="df-input-label">Prep / Ready</label>
+            <input class="df-input" id="dfPrep"   type="number" min="1" max="60" value="5" /><span class="df-input-unit">s</span>
+          </div>
+          <div class="df-input-group">
+            <label class="df-input-label">Aim / Hold</label>
+            <input class="df-input" id="dfAim"    type="number" min="1" max="120" value="15" /><span class="df-input-unit">s</span>
+          </div>
+          <div class="df-input-group">
+            <label class="df-input-label">Follow-Through</label>
+            <input class="df-input" id="dfFollow" type="number" min="1" max="30" value="3" /><span class="df-input-unit">s</span>
+          </div>
+          <div class="df-input-group">
+            <label class="df-input-label">Rest</label>
+            <input class="df-input" id="dfRest"   type="number" min="1" max="120" value="15" /><span class="df-input-unit">s</span>
+          </div>
+          <div class="df-input-group">
+            <label class="df-input-label">Sets</label>
+            <input class="df-input" id="dfSets"   type="number" min="1" max="100" value="20" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Timer Display Card -->
+      <div class="df-timer-card glass-card">
+        <div class="df-phase-ring" id="dfPhaseRing">
+          <div class="df-phase-ring__track"></div>
+          <svg class="df-phase-ring__svg" id="dfRingSvg" viewBox="0 0 120 120">
+            <circle class="df-ring-bg"      cx="60" cy="60" r="52"/>
+            <circle class="df-ring-progress" id="dfRingProgress" cx="60" cy="60" r="52"/>
+          </svg>
+          <div class="df-phase-ring__content">
+            <div class="df-phase-label"  id="dfPhaseLabel">READY</div>
+            <div class="df-phase-secs"   id="dfPhaseSecs">—</div>
+            <div class="df-phase-set"    id="dfPhaseSet">Set — / —</div>
+          </div>
+        </div>
+        <div class="df-timer-controls">
+          <button class="btn btn--primary"  id="dfStartBtn">▶ Start</button>
+          <button class="btn btn--outline"  id="dfPauseBtn" disabled>⏸ Pause</button>
+          <button class="btn btn--outline"  id="dfResetBtn">↺ Reset</button>
+        </div>
+      </div>
+
+      <!-- Dry-Fire Log -->
+      <div class="df-log-card glass-card">
+        <div class="df-log__header">
+          <h2 class="section-title" style="margin-bottom:0">Session Log</h2>
+          <button class="btn btn--danger btn--sm" id="dfClearLogBtn">🗑 Clear</button>
+        </div>
+        <div class="df-log-list" id="dfLogList">
+          <div class="empty-state" style="padding:2rem 0">
+            <div class="empty-state__icon">🔫</div>
+            <div class="empty-state__text">No dry-fire sessions yet.</div>
+          </div>
+        </div>
+      </div>
+
     </section>
 
   </main>
