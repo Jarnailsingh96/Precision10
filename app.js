@@ -1437,11 +1437,12 @@ const DRYFIRE_KEY = 'p10_dryfire_v1';
 
 const DF_PHASES = ['ready', 'aim', 'followthru', 'rest'];
 const DF_PHASE_LABELS = {
-  ready:      'READY',
-  aim:        'LIFT & AIM',
-  followthru: 'FOLLOW-THROUGH',
-  rest:       'REST',
-  complete:   'COMPLETE',
+  ready:        'READY',
+  aim:          'LIFT & AIM',
+  followthru:   'FOLLOW-THROUGH',
+  rest:         'REST',
+  sessionbreak: 'SESSION BREAK',
+  complete:     'COMPLETE',
 };
 
 const dfState = {
@@ -1478,7 +1479,7 @@ function getAudioCtx() {
   return _audioCtx;
 }
 
-function playBeep({ freq = 440, duration = 0.12, type = 'sine', volume = 0.4, delay = 0 } = {}) {
+function playBeep({ freq = 440, duration = 0.12, type = 'sine', volume = 1.0, delay = 0 } = {}) {
   if (dfState.muteOn) return;
   try {
     const ctx  = getAudioCtx();
@@ -1495,14 +1496,44 @@ function playBeep({ freq = 440, duration = 0.12, type = 'sine', volume = 0.4, de
   } catch { /* AudioContext blocked — no-op */ }
 }
 
+// Play two oscillators simultaneously (dual-tone chime)
+function playDualBeep({ freq1, freq2, type1 = 'triangle', type2 = 'square', duration = 0.18, volume = 1.0, delay = 0 } = {}) {
+  if (dfState.muteOn) return;
+  [{ freq: freq1, type: type1 }, { freq: freq2, type: type2 }].forEach(({ freq, type }) => {
+    try {
+      const ctx  = getAudioCtx();
+      const osc  = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, ctx.currentTime + delay);
+      gain.gain.setValueAtTime(volume * 0.55, ctx.currentTime + delay);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + delay + duration);
+      osc.start(ctx.currentTime + delay);
+      osc.stop(ctx.currentTime + delay + duration + 0.05);
+    } catch { /* no-op */ }
+  });
+}
+
 const DF_CUES = {
-  ready:      () => playBeep({ freq: 660, duration: 0.10 }),
-  aim:        () => { playBeep({ freq: 880, duration: 0.14 }); playBeep({ freq: 1100, duration: 0.14, delay: 0.18 }); },
-  followthru: () => playBeep({ freq: 1320, duration: 0.08, type: 'square', volume: 0.3 }),
-  rest:       () => playBeep({ freq: 330, duration: 0.22, type: 'triangle' }),
-  complete:   () => {
-    [0, 0.18, 0.36, 0.54].forEach((d, i) =>
-      playBeep({ freq: 523 + i * 130, duration: 0.18, delay: d }));
+  // Ready: single short beep
+  ready: () => playBeep({ freq: 660, duration: 0.12, type: 'triangle', volume: 1.0 }),
+  // Aim/Hold: crisp dual-tone chime 880 Hz + 1046 Hz
+  aim: () => playDualBeep({ freq1: 880, freq2: 1046, duration: 0.20, volume: 1.0 }),
+  // Follow-through: quick high tick
+  followthru: () => playBeep({ freq: 1320, duration: 0.08, type: 'square', volume: 1.0 }),
+  // Rest: 523 Hz triangle tone
+  rest: () => playBeep({ freq: 523, duration: 0.28, type: 'triangle', volume: 1.0 }),
+  // Session break: ascending 3-note chime
+  sessionbreak: () => {
+    [[0, 523], [0.22, 659], [0.44, 784]].forEach(([delay, freq]) =>
+      playBeep({ freq, duration: 0.22, type: 'triangle', volume: 1.0, delay }));
+  },
+  // Complete: ascending 4-note chime
+  complete: () => {
+    [[0, 523], [0.18, 659], [0.36, 784], [0.54, 1047]].forEach(([delay, freq]) =>
+      playBeep({ freq, duration: 0.22, type: 'triangle', volume: 1.0, delay }));
   },
 };
 
@@ -1512,34 +1543,39 @@ function speakCue(text) {
   window.speechSynthesis.cancel();
   const utt = new SpeechSynthesisUtterance(text);
   utt.rate   = 0.95;
-  utt.volume = 0.9;
+  utt.volume = 1.0;
   window.speechSynthesis.speak(utt);
 }
 
 /* ── Drill configuration from inputs ────────────────────────── */
 function getDFConfig() {
   return {
-    prep:   Math.max(1, parseInt($('dfPrep').value)   || 5),
-    aim:    Math.max(1, parseInt($('dfAim').value)    || 15),
-    follow: Math.max(1, parseInt($('dfFollow').value) || 3),
-    rest:   Math.max(1, parseInt($('dfRest').value)   || 15),
-    sets:   Math.max(1, parseInt($('dfSets').value)   || 20),
+    prep:         Math.max(1, parseInt($('dfPrep').value)        || 15),
+    aim:          Math.max(1, parseInt($('dfAim').value)         || 12),
+    follow:       Math.max(0, parseInt($('dfFollow').value)      || 0),
+    rest:         Math.max(1, parseInt($('dfRest').value)        || 60),
+    sets:         Math.max(1, parseInt($('dfSets').value)        || 18),
+    repsPerCycle: Math.max(1, parseInt($('dfRepsPerCycle').value) || 6),
+    cycleBreak:   Math.max(0, parseInt($('dfCycleBreak').value)  || 180),
   };
 }
 
 function applyDFPreset(key) {
   const presets = {
-    trigger:   { prep: 5,  aim: 12, follow: 3, rest: 15, sets: 20 },
-    endurance: { prep: 5,  aim: 45, follow: 5, rest: 15, sets: 10 },
-    finals:    { prep: 10, aim: 50, follow: 5, rest: 10, sets: 10 },
+    holding6x3: { prep: 15, aim: 12, follow: 0, rest: 60, sets: 18, repsPerCycle: 6, cycleBreak: 180 },
+    trigger:    { prep:  5, aim: 12, follow: 3, rest: 15, sets: 20, repsPerCycle: 20, cycleBreak: 0 },
+    endurance:  { prep:  5, aim: 45, follow: 5, rest: 15, sets: 10, repsPerCycle: 10, cycleBreak: 0 },
+    finals:     { prep: 10, aim: 50, follow: 5, rest: 10, sets: 10, repsPerCycle: 10, cycleBreak: 0 },
   };
   const p = presets[key];
   if (!p) return;
-  $('dfPrep').value   = p.prep;
-  $('dfAim').value    = p.aim;
-  $('dfFollow').value = p.follow;
-  $('dfRest').value   = p.rest;
-  $('dfSets').value   = p.sets;
+  $('dfPrep').value         = p.prep;
+  $('dfAim').value          = p.aim;
+  $('dfFollow').value       = p.follow;
+  $('dfRest').value         = p.rest;
+  $('dfSets').value         = p.sets;
+  $('dfRepsPerCycle').value = p.repsPerCycle;
+  $('dfCycleBreak').value   = p.cycleBreak;
 }
 
 /* ── Ring progress SVG ───────────────────────────────────────── */
@@ -1551,7 +1587,9 @@ function updateDFRing(fraction, phase) {
   ring.style.strokeDashoffset = RING_CIRCUMFERENCE * (1 - Math.max(0, Math.min(1, fraction)));
   // Colour via parent class
   const card = $('dfPhaseRing');
-  card.className = `df-phase-ring df-phase--${phase}`;
+  // Treat sessionbreak visually like rest (amber/warm colour)
+  const ringPhase = phase === 'sessionbreak' ? 'rest' : phase;
+  card.className = `df-phase-ring df-phase--${ringPhase}`;
 }
 
 /* ── Phase sequencer ─────────────────────────────────────────── */
@@ -1560,10 +1598,21 @@ function dfStartPhase(phase, durationSecs, setNum, totalSets) {
   dfState.secsLeft = durationSecs;
 
   $('dfPhaseLabel').textContent = DF_PHASE_LABELS[phase] || phase.toUpperCase();
-  $('dfPhaseSet').textContent   = `Set ${setNum} / ${totalSets}`;
+  $('dfPhaseSet').textContent   = phase === 'sessionbreak'
+    ? `Cycle ${Math.floor((setNum - 1) / getDFConfig().repsPerCycle)} Complete`
+    : `Set ${setNum} / ${totalSets}`;
 
   DF_CUES[phase]?.();
-  const voiceText = { ready: 'Ready', aim: 'Aim', followthru: 'Hold', rest: 'Rest', complete: 'Complete' }[phase];
+
+  const voiceMap = {
+    ready:        'Ready',
+    aim:          'Hold',
+    followthru:   'Follow through',
+    rest:         'Rest',
+    sessionbreak: 'Session break, 3 minutes',
+    complete:     'Practice complete',
+  };
+  const voiceText = voiceMap[phase];
   if (voiceText) speakCue(voiceText);
 
   updateDFRing(1, phase);
@@ -1574,35 +1623,81 @@ function dfTick() {
   const cfg = getDFConfig();
 
   dfState.secsLeft--;
+
+  // SESSION BREAK: show MM:SS countdown
+  if (dfState.phase === 'sessionbreak') {
+    const mm = String(Math.floor(dfState.secsLeft / 60)).padStart(2, '0');
+    const ss = String(dfState.secsLeft % 60).padStart(2, '0');
+    $('dfPhaseSecs').textContent = `${mm}:${ss}`;
+    updateDFRing(dfState.secsLeft / cfg.cycleBreak, 'sessionbreak');
+    if (dfState.secsLeft > 0) return;
+    // Break over — start next set
+    dfState.currentSet++;
+    dfStartPhase('ready', cfg.prep, dfState.currentSet, cfg.sets);
+    return;
+  }
+
   $('dfPhaseSecs').textContent = dfState.secsLeft;
 
   const phaseDur = {
-    ready: cfg.prep, aim: cfg.aim, followthru: cfg.follow, rest: cfg.rest,
+    ready:      cfg.prep,
+    aim:        cfg.aim,
+    followthru: cfg.follow,
+    rest:       cfg.rest,
   }[dfState.phase] || 1;
   updateDFRing(dfState.secsLeft / phaseDur, dfState.phase);
 
   if (dfState.secsLeft > 0) return;
 
-  // Advance to next phase
-  const order = ['ready', 'aim', 'followthru', 'rest'];
-  const idx   = order.indexOf(dfState.phase);
+  // ── Phase transition ────────────────────────────────────────
+  if (dfState.phase === 'aim') {
+    // Skip follow-through if set to 0
+    if (cfg.follow === 0) {
+      // Count the completed set now (follow-through skipped)
+      dfState.completedSets++;
+      dfState.totalHoldSecs += cfg.aim;
+      // Check if drill is done
+      if (dfState.completedSets >= cfg.sets) {
+        dfDrillComplete();
+        return;
+      }
+      // Check for cycle break BEFORE going to rest
+      if (cfg.cycleBreak > 0 && dfState.completedSets % cfg.repsPerCycle === 0) {
+        dfStartPhase('sessionbreak', cfg.cycleBreak, dfState.completedSets, cfg.sets);
+      } else {
+        dfStartPhase('rest', cfg.rest, dfState.currentSet, cfg.sets);
+      }
+    } else {
+      dfStartPhase('followthru', cfg.follow, dfState.currentSet, cfg.sets);
+    }
+    return;
+  }
 
   if (dfState.phase === 'followthru') {
     dfState.completedSets++;
     dfState.totalHoldSecs += cfg.aim;
-  }
-
-  if (dfState.phase === 'rest') {
-    // End of one full set
     if (dfState.completedSets >= cfg.sets) {
       dfDrillComplete();
       return;
     }
+    // Check for cycle break BEFORE going to rest
+    if (cfg.cycleBreak > 0 && dfState.completedSets % cfg.repsPerCycle === 0) {
+      dfStartPhase('sessionbreak', cfg.cycleBreak, dfState.completedSets, cfg.sets);
+    } else {
+      dfStartPhase('rest', cfg.rest, dfState.currentSet, cfg.sets);
+    }
+    return;
+  }
+
+  if (dfState.phase === 'rest') {
     dfState.currentSet++;
     dfStartPhase('ready', cfg.prep, dfState.currentSet, cfg.sets);
-  } else {
-    const nextPhase = order[idx + 1];
-    dfStartPhase(nextPhase, cfg[{ ready:'prep', aim:'aim', followthru:'follow', rest:'rest' }[nextPhase]], dfState.currentSet, cfg.sets);
+    return;
+  }
+
+  if (dfState.phase === 'ready') {
+    dfStartPhase('aim', cfg.aim, dfState.currentSet, cfg.sets);
+    return;
   }
 }
 
@@ -1619,7 +1714,7 @@ function dfDrillComplete() {
   updateDFRing(1, 'complete');
 
   DF_CUES.complete();
-  speakCue('Complete');
+  speakCue('Practice complete');
 
   // Log the session
   const cfg     = getDFConfig();
@@ -1627,6 +1722,7 @@ function dfDrillComplete() {
     id:          `df_${Date.now()}`,
     date:        new Date().toISOString().slice(0, 10),
     prep:        cfg.prep, aim: cfg.aim, follow: cfg.follow, rest: cfg.rest,
+    repsPerCycle: cfg.repsPerCycle, cycleBreak: cfg.cycleBreak,
     totalSets:   cfg.sets,
     completed:   dfState.completedSets,
     totalHold:   dfState.totalHoldSecs,

@@ -294,6 +294,7 @@
         <!-- Quick presets -->
         <div class="df-presets">
           <span class="df-preset-label">Presets:</span>
+          <button class="df-preset-pill" data-preset="holding6x3">Dummy Holding (6×3)</button>
           <button class="df-preset-pill" data-preset="trigger">Trigger Drill</button>
           <button class="df-preset-pill" data-preset="endurance">Endurance Hold</button>
           <button class="df-preset-pill" data-preset="finals">Finals Cadence</button>
@@ -303,23 +304,31 @@
         <div class="df-inputs">
           <div class="df-input-group">
             <label class="df-input-label">Prep / Ready</label>
-            <input class="df-input" id="dfPrep"   type="number" min="1" max="60" value="5" /><span class="df-input-unit">s</span>
+            <input class="df-input" id="dfPrep"   type="number" min="1" max="60" value="15" /><span class="df-input-unit">s</span>
           </div>
           <div class="df-input-group">
             <label class="df-input-label">Aim / Hold</label>
-            <input class="df-input" id="dfAim"    type="number" min="1" max="120" value="15" /><span class="df-input-unit">s</span>
+            <input class="df-input" id="dfAim"    type="number" min="1" max="120" value="12" /><span class="df-input-unit">s</span>
           </div>
           <div class="df-input-group">
             <label class="df-input-label">Follow-Through</label>
-            <input class="df-input" id="dfFollow" type="number" min="1" max="30" value="3" /><span class="df-input-unit">s</span>
+            <input class="df-input" id="dfFollow" type="number" min="0" max="30" value="0" /><span class="df-input-unit">s</span>
           </div>
           <div class="df-input-group">
             <label class="df-input-label">Rest</label>
-            <input class="df-input" id="dfRest"   type="number" min="1" max="120" value="15" /><span class="df-input-unit">s</span>
+            <input class="df-input" id="dfRest"   type="number" min="1" max="120" value="60" /><span class="df-input-unit">s</span>
           </div>
           <div class="df-input-group">
-            <label class="df-input-label">Sets</label>
-            <input class="df-input" id="dfSets"   type="number" min="1" max="100" value="20" />
+            <label class="df-input-label">Reps / Cycle</label>
+            <input class="df-input df-input--compact" id="dfRepsPerCycle" type="number" min="1" max="60" value="6" />
+          </div>
+          <div class="df-input-group">
+            <label class="df-input-label">Cycle Break</label>
+            <input class="df-input df-input--compact" id="dfCycleBreak" type="number" min="0" max="600" value="180" /><span class="df-input-unit">s</span>
+          </div>
+          <div class="df-input-group">
+            <label class="df-input-label">Total Sets</label>
+            <input class="df-input" id="dfSets"   type="number" min="1" max="200" value="18" />
           </div>
         </div>
       </div>
